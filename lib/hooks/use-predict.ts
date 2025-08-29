@@ -51,6 +51,105 @@ export const usePredict = () => {
 
 
 
+// export const useRecCreateProperty = () => {
+//   const queryClient = useQueryClient();
+
+//   return useMutation({
+//     mutationFn: async (formData: { properties: PropertyFormData[] }) => {
+//       const supabase = createClient();
+
+//       // ✅ 1. Check authentication
+//       const {
+//         data: { user },
+//         error: userError,
+//       } = await supabase.auth.getUser();
+
+//       if (userError || !user) throw new Error("Authentication required");
+
+//       const titles = formData.properties.map((p) => p.title);
+      
+//       // ✅ 2. Fetch existing titles
+//       const { data: existingTitles, error: existingError } = await supabase
+//         .from("properties")
+//         .select("title")
+//         .in("title", titles);
+
+//       if (existingError) throw existingError;
+
+//       const existingSet = new Set(existingTitles?.map((e) => e.title));
+
+//       // ✅ 3. Filter non-duplicates
+//       const newProperties = formData.properties.filter(
+//         (p) => !existingSet.has(p.title)
+//       );
+
+//       if (newProperties.length === 0) {
+//         return [];
+//       }
+
+//       const insertedProperties: any[] = [];
+
+//       // ✅ 4. Insert one by one (NO .select())
+//       for (const prop of newProperties) {
+//         const { error: insertError } = await supabase
+//           .from("properties")
+//           .insert({
+//             title: prop.title,
+//             description: prop.description,
+//             property_type: prop.property_type,
+//             address: prop.address,
+//             city: prop.city,
+//             state: prop.state,
+//             country: prop.country,
+//             postal_code: prop.postal_code,
+//             price_per_night: prop.price,
+//             bedrooms: prop.bedrooms,
+//             bathrooms: prop.bathrooms,
+//             max_guests: prop.guests,
+//             amenities: prop.amenities,
+//             host_id: user.id,
+//             is_active: true,
+//           });
+
+//         if (insertError) throw insertError;
+
+//         // ✅ 5. Fetch the latest row
+//         const { data: insertedRow, error: fetchError } = await supabase
+//           .from("properties")
+//           .select("*")
+//           .eq("title", prop.title)
+//           .eq("host_id", user.id)
+//           .order("created_at", { ascending: false })
+//           .limit(1)
+//           .single();
+
+//         if (fetchError) throw fetchError;
+
+//         insertedProperties.push(insertedRow);
+
+//         // ✅ 6. Insert into recommended_properties (no .select())
+//         const { error: recError } = await supabase
+//           .from("recommended_properties")
+//           .insert({
+//             property_id: insertedRow.id,
+//             created_at: new Date().toISOString(),
+//             user_id:user.id,
+//           });
+
+//         if (recError) throw recError;
+//       }
+
+//       return insertedProperties;
+//     },
+
+//     // ✅ 7. Refresh queries
+//     onSuccess: () => {
+//       queryClient.invalidateQueries({ queryKey: ["properties"] });
+//       queryClient.invalidateQueries({ queryKey: ["recommended_properties"] });
+//     },
+//   });
+// };
+
 export const useRecCreateProperty = () => {
   const queryClient = useQueryClient();
 
@@ -58,40 +157,36 @@ export const useRecCreateProperty = () => {
     mutationFn: async (formData: { properties: PropertyFormData[] }) => {
       const supabase = createClient();
 
-      // ✅ 1. Check authentication
+      // 1️⃣ Check authentication
       const {
         data: { user },
         error: userError,
       } = await supabase.auth.getUser();
-
       if (userError || !user) throw new Error("Authentication required");
-
-      const titles = formData.properties.map((p) => p.title);
       
-      // ✅ 2. Fetch existing titles
-      const { data: existingTitles, error: existingError } = await supabase
-        .from("properties")
-        .select("title")
+      const titles = formData.properties.map((p) => p.title);
+
+      // 2️⃣ Fetch existing properties by title
+      const { data: existingProps, error: existingError } = await supabase
+         .from("properties")
+         .select("id, title") 
         .in("title", titles);
 
       if (existingError) throw existingError;
 
-      const existingSet = new Set(existingTitles?.map((e) => e.title));
+      const existingTitlesSet = new Set(existingProps?.map((p) => p.title));
+      
 
-      // ✅ 3. Filter non-duplicates
+      // 3️⃣ Filter new properties for insertion
       const newProperties = formData.properties.filter(
-        (p) => !existingSet.has(p.title)
+        (p) => !existingTitlesSet.has(p.title)
       );
-
-      if (newProperties.length === 0) {
-        return [];
-      }
-
+      console.log(newProperties)
       const insertedProperties: any[] = [];
 
-      // ✅ 4. Insert one by one (NO .select())
+      // 4️⃣ Insert new properties
       for (const prop of newProperties) {
-        const { error: insertError } = await supabase
+        const { data: insertedRow, error: insertError } = await supabase
           .from("properties")
           .insert({
             title: prop.title,
@@ -109,43 +204,46 @@ export const useRecCreateProperty = () => {
             amenities: prop.amenities,
             host_id: user.id,
             is_active: true,
-          });
-
+          })
+      console.log(insertError)
         if (insertError) throw insertError;
 
-        // ✅ 5. Fetch the latest row
-        const { data: insertedRow, error: fetchError } = await supabase
-          .from("properties")
-          .select("*")
-          .eq("title", prop.title)
-          .eq("host_id", user.id)
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .single();
-
-        if (fetchError) throw fetchError;
-
         insertedProperties.push(insertedRow);
-
-        // ✅ 6. Insert into recommended_properties (no .select())
-        const { error: recError } = await supabase
-          .from("recommended_properties")
-          .insert({
-            property_id: insertedRow.id,
-            created_at: new Date().toISOString(),
-            user_id:user.id,
-          });
-
-        if (recError) throw recError;
       }
 
-      return insertedProperties;
+      // 5️⃣ Combine all properties (new + existing)
+      const allRelevantProps = [
+        ...insertedProperties,
+        ...(existingProps || []),
+      ];
+
+      // 6️⃣ Ensure all are in recommended_properties
+      for (const property of allRelevantProps) {
+        const { data: existingRec , error: testError } = await supabase
+          .from("recommended_properties")
+          .select("id")
+          .eq("property_id", property.id)
+          .eq("user_id", user.id)
+        if (!existingRec || existingRec.length === 0) {
+          const {error: recError } = await supabase
+            .from("recommended_properties")
+            .insert({
+              property_id: property.id,
+              user_id: user.id,
+              created_at: new Date().toISOString(),
+            })
+          if (recError) throw recError;
+        }
+      }
+
+      return allRelevantProps;
     },
 
-    // ✅ 7. Refresh queries
+    // 7️⃣ Refresh queries
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["properties"] });
       queryClient.invalidateQueries({ queryKey: ["recommended_properties"] });
     },
   });
 };
+

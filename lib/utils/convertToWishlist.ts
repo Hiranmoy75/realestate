@@ -16,7 +16,7 @@ export function convertToWishlist(data: any[]) {
         price_per_night: property.price_per_night,
         bedrooms: property.bedrooms || 0,
         bathrooms: property.bathrooms || 0,
-        max_guests: property.max_guests || 0,
+        max_guests: property.max_guests || 1,
         amenities: property.amenities || [],
         total_area: 7000,
       };
